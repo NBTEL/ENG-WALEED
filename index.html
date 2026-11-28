@@ -12,7 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<style>:root{
+<style>
+:root{
   --bg:#f4f7f6;--card:#fff;--ink:#14231f;--muted:#5d716b;--line:#dfe8e5;--track:#e3ece9;
   --primary:#0f766e;--primary-ink:#fff;--primary-soft:#d9f1ed;--accent:#d97706;
   --good:#15803d;--good-bg:#dcfce7;--warn:#b45309;--warn-bg:#fef3c7;--bad:#b91c1c;--bad-bg:#fee2e2;--info-bg:#e0f2fe;--info:#0369a1;
@@ -130,6 +131,9 @@ ul.clean{margin:.3em 0;padding-inline-start:1.2em}ul.clean li{margin:3px 0}
 .hero .grid{margin-top:10px}.hero .stat{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}.hero .stat span{color:#d6efeb}
 .hero .bar{background:rgba(255,255,255,.25)}.hero .bar i{background:#fff}
 @media print{#side,#tabbar,.topbar,.btn{display:none!important}}
+
+/* تنسيق الاتجاه: عزل النصوص اللاتينية والأرقام داخل الجمل العربية */
+bdi{unicode-bidi:isolate}input[dir=auto],textarea[dir=auto]{text-align:start}.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
 </style>
 </head>
 <body>
@@ -142,7 +146,8 @@ ul.clean{margin:.3em 0;padding-inline-start:1.2em}ul.clean li{margin:3px 0}
   </div>
 </div>
 <nav id="tabbar" aria-label="التنقل السريع"></nav>
-<script>/* إعدادات التطبيق — عدّل الاسم أو سطر الحقوق من هنا فقط */
+<script>
+/* إعدادات التطبيق — عدّل الاسم أو سطر الحقوق من هنا فقط */
 window.CONFIG = {
   APP_NAME: 'نظام المهندس وليد الجبوري',
   SHORT_NAME: 'نظام وليد',
@@ -151,8 +156,10 @@ window.CONFIG = {
   STORAGE_KEY: 'wk_diet_v1',
   DATA_VERSION: 1
 };
+
 </script>
-<script>/* core.js — المنطق الحسابي الصرف (بدون DOM) — قابل للاختبار في Node */
+<script>
+/* core.js — المنطق الحسابي الصرف (بدون DOM) — قابل للاختبار في Node */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Core = factory();
@@ -641,8 +648,10 @@ window.CONFIG = {
   const isEst = src => src === 'est' || src === 'ai';
   return { isEst, NUT, clamp, has, num, round, uid, dateStr, addDays, zero, scale, addN, sumEntries, daySummary, ACTIVITY, bmr, targets, analyzeIngredients, normalize, rate, rateFood, FIT, fitFromScore, highCalAdvice, recipeTotals, adherence, dayWarnings, movingAvg, weeklyRate, autoRole, suggestMeals, parseLabel, normAr };
 });
+
 </script>
-<script>/* ai.js — البحث الذكي عن القيم الغذائية: Open Food Facts + USDA FoodData Central + نموذج Claude (اختياري)
+<script>
+/* ai.js — البحث الذكي عن القيم الغذائية: Open Food Facts + USDA FoodData Central + نموذج Claude (اختياري)
    لا مفاتيح داخل الكود: المفاتيح يدخلها المستخدم وتُحفظ محلياً على جهازه فقط (خارج النسخ الاحتياطي). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -654,10 +663,21 @@ window.CONFIG = {
   const r1 = v => v === null ? null : Math.round(v * 10) / 10;
   const CATS = ['breakfast', 'lunch', 'dinner', 'snacks', 'drinks', 'ready', 'fastfood', 'restaurants'];
   const KEYSTORE = 'wk_diet_ai';
-  const DEFAULT_MODEL = 'claude-sonnet-5-5';
+  const PROVIDERS = {
+    anthropic: { name: 'Claude', defModel: 'claude-sonnet-5-5' },
+    openai: { name: 'ChatGPT', defModel: 'gpt-4o-mini' },
+    gemini: { name: 'Gemini', defModel: 'gemini-2.5-flash' }
+  };
+  const DEFAULT_MODEL = PROVIDERS.anthropic.defModel;
 
-  function getKeys() { try { return Object.assign({ anthropic: '', usda: '', model: DEFAULT_MODEL }, JSON.parse(localStorage.getItem(KEYSTORE) || '{}')); } catch (e) { return { anthropic: '', usda: '', model: DEFAULT_MODEL }; } }
-  function setKeys(k) { try { localStorage.setItem(KEYSTORE, JSON.stringify(k)); return true; } catch (e) { return false; } }
+  function getKeys() {
+    let st = {}; try { st = JSON.parse(localStorage.getItem(KEYSTORE) || '{}'); } catch (e) { }
+    const k = { anthropic: st.anthropic || '', openai: st.openai || '', gemini: st.gemini || '', usda: st.usda || '', models: {} };
+    Object.keys(PROVIDERS).forEach(p => { k.models[p] = (st.models && st.models[p]) || (p === 'anthropic' && st.model) || PROVIDERS[p].defModel; });
+    k.model = k.models.anthropic;
+    return k;
+  }
+  function setKeys(k) { try { localStorage.setItem(KEYSTORE, JSON.stringify({ anthropic: k.anthropic || '', openai: k.openai || '', gemini: k.gemini || '', usda: k.usda || '', models: k.models || {} })); return true; } catch (e) { return false; } }
 
   /* ---------- تحقق وسلامة القيم ---------- */
   function validate(p) {
@@ -729,30 +749,43 @@ Schema: {"name_ar": string, "name_en": string (short English search name), "stat
     Object.keys(per).forEach(k => { if (per[k] !== null && per[k] < 0) per[k] = null; });
     return { source: 'ai', title: String(o.name_ar || o.name_en || '').slice(0, 120), nameEn: String(o.name_en || '').slice(0, 80), per100: per, state: ['raw', 'cooked', 'ready'].includes(o.state) ? o.state : null, cat: CATS.includes(o.category) ? o.category : null, portion: num(o.portion_g) > 0 ? num(o.portion_g) : null, unitName: o.unit_name || '', unitG: num(o.unit_g) > 0 ? num(o.unit_g) : 0, confidence: ['high', 'medium', 'low'].includes(o.confidence) ? o.confidence : 'low', note: String(o.notes || '').slice(0, 400) };
   }
-  async function askClaude(k, query, hint, fetchFn) {
-    if (!k.anthropic) throw new Error('أدخل مفتاح Anthropic في إعدادات البحث الذكي');
+  async function askModel(p, k, query, hint, fetchFn) {
+    const P = PROVIDERS[p]; if (!P) throw new Error('مزوّد غير معروف');
+    const key = k[p]; if (!key) throw new Error('أدخل مفتاح ' + P.name + ' في إعدادات البحث الذكي');
+    const model = (k.models && k.models[p]) || (p === 'anthropic' && k.model) || P.defModel;
+    const user = 'Item: ' + query + (hint ? '\nContext: ' + hint : '');
+    let url, opts, extract;
+    if (p === 'anthropic') {
+      url = 'https://api.anthropic.com/v1/messages';
+      opts = { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model, max_tokens: 700, system: SYSTEM, messages: [{ role: 'user', content: user }] }) };
+      extract = j => (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    } else if (p === 'openai') {
+      url = 'https://api.openai.com/v1/chat/completions';
+      opts = { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ model, temperature: 0, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] }) };
+      extract = j => j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
+    } else {
+      url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+      opts = { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) };
+      extract = j => ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map(x => x.text || '').join('');
+    }
     let r;
-    try {
-      r = await fetchFn('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': k.anthropic, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: k.model || DEFAULT_MODEL, max_tokens: 700, system: SYSTEM, messages: [{ role: 'user', content: 'Item: ' + query + (hint ? '\nContext: ' + hint : '') }] })
-      });
-    } catch (e) { throw new Error('تعذّر الاتصال بخدمة الذكاء الاصطناعي (تحقق من الإنترنت)'); }
-    if (r.status === 401 || r.status === 403) throw new Error('مفتاح Anthropic غير صالح');
-    if (r.status === 429) throw new Error('تجاوزت حد الطلبات — حاول بعد قليل');
-    if (!r.ok) throw new Error('خطأ من خدمة الذكاء الاصطناعي (' + r.status + ')');
+    try { r = await fetchFn(url, opts); } catch (e) { throw new Error('تعذّر الاتصال بـ ' + P.name + ' (تحقق من الإنترنت)'); }
+    if (r.status === 401 || r.status === 403) throw new Error('مفتاح ' + P.name + ' غير صالح');
+    if (r.status === 400 && p === 'gemini') throw new Error('مفتاح Gemini أو اسم النموذج غير صالح');
+    if (r.status === 404) throw new Error('اسم النموذج غير موجود عند ' + P.name + ' — عدّله في الإعدادات');
+    if (r.status === 429) throw new Error('تجاوزت حد الطلبات أو انتهى رصيد ' + P.name);
+    if (!r.ok) throw new Error('خطأ من ' + P.name + ' (' + r.status + ')');
     const j = await r.json();
-    const t = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-    return parseAiJson(t);
+    const out = parseAiJson(extract(j)); out.provider = p; return out;
   }
+  const askClaude = (k, q, h, f) => askModel('anthropic', k, q, h, f);
 
   /* ---------- مسودة طعام جاهزة للحفظ ---------- */
   const HINT_CAT = { dish: 'lunch', raw: 'lunch', packaged: 'snacks', restaurant: 'restaurants', drink: 'drinks' };
   function toDraft(r, ctx) {
     const p = r.per100, v = validate(p);
     const cat = r.cat || HINT_CAT[ctx.kind] || 'lunch';
-    const srcName = { usda: 'USDA FoodData Central' + (r.ref ? ' (FDC ' + r.ref + ')' : ''), off: 'Open Food Facts' + (r.ref ? ' (' + r.ref + ')' : ''), ai: 'تقدير الذكاء الاصطناعي (' + r.confidence + ')' }[r.source];
+    const srcName = { usda: 'USDA FoodData Central' + (r.ref ? ' (FDC ' + r.ref + ')' : ''), off: 'Open Food Facts' + (r.ref ? ' (' + r.ref + ')' : ''), ai: 'تقدير ' + ((PROVIDERS[r.provider] || {}).name || 'الذكاء الاصطناعي') + ' (' + r.confidence + ')' }[r.source];
     const draft = {
       name: r.source === 'ai' ? r.title : (ctx.queryAr && ctx.kind !== 'packaged' ? ctx.queryAr : r.title), brand: r.brand || '', cat, state: r.state || (ctx.state || null),
       kcal: p.kcal, p: p.p, c: p.c, f: p.f, fiber: p.fiber, sugar: p.sugar, addedSugar: r.addedSugar !== undefined ? r.addedSugar : null, sat: p.sat, trans: p.trans, sodium: p.sodium, caffeine: p.caffeine === null ? 0 : p.caffeine,
@@ -760,44 +793,54 @@ Schema: {"name_ar": string, "name_en": string (short English search name), "stat
       note: 'المصدر: ' + srcName + '.' + (r.title && r.source !== 'ai' ? ' الاسم الأصلي: ' + r.title + '.' : '') + (r.note ? ' ' + r.note : '') + (r.source === 'ai' ? ' راجع القيم قبل الاعتماد عليها.' : ''),
       ingredients: r.ingredients || '', img: r.img || ''
     };
-    return { source: r.source, draft, valid: v, confidence: r.confidence || null, title: r.title, brand: r.brand, dataType: r.dataType, nameEn: r.nameEn };
+    return { source: r.source, provider: r.provider || null, draft, valid: v, confidence: r.confidence || null, title: r.title, brand: r.brand, dataType: r.dataType, nameEn: r.nameEn };
   }
 
   /* ---------- المنسّق ---------- */
   const isLatin = s => !/[؀-ۿ]/.test(s);
+  /* قاموس عربي→إنجليزي مدمج (بلا إنترنت ولا مفتاح) لتمكين البحث في USDA وOFF */
+  const AR_EN = { 'رز': 'rice', 'تمن': 'rice', 'أرز': 'rice', 'ارز': 'rice', 'دجاج': 'chicken', 'جاج': 'chicken', 'صدر': 'breast', 'صدور': 'breast', 'لحم': 'beef', 'لحمة': 'beef', 'غنم': 'lamb', 'خروف': 'lamb', 'سمك': 'fish', 'سالمون': 'salmon', 'تونة': 'tuna', 'بيض': 'egg', 'بيضة': 'egg', 'حليب': 'milk', 'لبن': 'yogurt', 'زبادي': 'yogurt', 'جبن': 'cheese', 'جبنة': 'cheese', 'خبز': 'bread', 'صمون': 'bread', 'خبز عربي': 'pita bread', 'شوفان': 'oats', 'عدس': 'lentils', 'حمص': 'chickpeas', 'فاصولياء': 'beans', 'فاصوليا': 'beans', 'باقلاء': 'fava beans', 'بطاطا': 'potato', 'بطاطس': 'potato', 'طماطم': 'tomato', 'بندورة': 'tomato', 'خيار': 'cucumber', 'جزر': 'carrot', 'بصل': 'onion', 'ثوم': 'garlic', 'باذنجان': 'eggplant', 'كوسة': 'zucchini', 'فلفل': 'pepper', 'خس': 'lettuce', 'سبانخ': 'spinach', 'بروكلي': 'broccoli', 'قرنابيط': 'cauliflower', 'تفاح': 'apple', 'موز': 'banana', 'برتقال': 'orange', 'عنب': 'grapes', 'تمر': 'dates', 'تمور': 'dates', 'بطيخ': 'watermelon', 'رمان': 'pomegranate', 'فراولة': 'strawberry', 'لوز': 'almonds', 'جوز': 'walnuts', 'فستق': 'pistachio', 'كاجو': 'cashew', 'فول سوداني': 'peanuts', 'زيت': 'oil', 'زيت زيتون': 'olive oil', 'زبدة': 'butter', 'سكر': 'sugar', 'عسل': 'honey', 'طحينة': 'tahini', 'شاي': 'tea', 'قهوة': 'coffee', 'عصير': 'juice', 'مكرونة': 'pasta', 'معكرونة': 'pasta', 'برغل': 'bulgur', 'كبة': 'kibbeh', 'شاورما': 'shawarma', 'برغر': 'burger', 'بيتزا': 'pizza', 'فلافل': 'falafel', 'حمص بطحينة': 'hummus', 'دولمة': 'stuffed grape leaves', 'سلطة': 'salad', 'شعرية': 'vermicelli', 'كيك': 'cake', 'بسكويت': 'biscuit', 'شوكولاتة': 'chocolate', 'شيبس': 'potato chips', 'مطبوخ': 'cooked', 'مسلوق': 'boiled', 'مشوي': 'grilled', 'مقلي': 'fried', 'نيئ': 'raw', 'خام': 'raw' };
+  const translateAr = q => { const t = String(q || '').trim().replace(/[ًٌٍَُِّْ]/g, ''); if (AR_EN[t]) return AR_EN[t]; const w = t.split(/\s+/).map(x => AR_EN[x.replace(/^ال/, '')] || AR_EN[x]).filter(Boolean); return w.length ? w.join(' ') : ''; };
+  const closeDraft = (A, B) => { const tol = (x, y, t) => Math.abs(x - y) <= Math.max(t, 0.25 * Math.max(x, y)); return tol(A.kcal, B.kcal, 15) && tol(A.p, B.p, 3) && tol(A.c, B.c, 5) && tol(A.f, B.f, 3); };
   async function lookup(o, fetchFn) {
     const out = { items: [], errors: [], notes: [] };
     const ctx = { kind: o.kind || 'dish', state: o.state || null, queryAr: o.query };
     const hint = [o.kind === 'dish' ? 'prepared dish' : o.kind === 'raw' ? 'single ingredient' : o.kind === 'packaged' ? 'packaged store product' : o.kind === 'restaurant' ? 'restaurant dish' : o.kind === 'drink' ? 'beverage' : '', o.state === 'raw' ? 'raw (uncooked)' : o.state === 'cooked' ? 'cooked' : ''].filter(Boolean).join(', ');
-    let ai = null, qEn = isLatin(o.query) ? o.query : '';
-    if (o.useAI) {
-      try { const r = await askClaude(o.keys, o.query, hint, fetchFn); ai = toDraft(r, ctx); out.items.push(ai); if (!qEn && r.nameEn) qEn = r.nameEn; }
-      catch (e) { out.errors.push('الذكاء الاصطناعي: ' + e.message); }
+    const provs = (o.providers || (o.useAI ? ['anthropic'] : [])).filter(p => PROVIDERS[p]);
+    let qEn = isLatin(o.query) ? o.query : '';
+    const ais = [];
+    if (provs.length) {
+      const res = await Promise.all(provs.map(p => askModel(p, o.keys, o.query, hint, fetchFn).then(r => ({ r })).catch(e => ({ e, p }))));
+      res.forEach(x => { if (x.e) out.errors.push(PROVIDERS[x.p].name + ': ' + x.e.message); else { const it = toDraft(x.r, ctx); out.items.push(it); ais.push(it); if (!qEn && x.r.nameEn) qEn = x.r.nameEn; } });
     }
-    if ((o.useUSDA || o.useOFF) && !qEn) out.notes.push('قواعد USDA وOpen Food Facts تبحث بالإنجليزية: اكتب الاسم بالإنجليزية أو فعّل الذكاء الاصطناعي لترجمته تلقائياً.');
+    if (!qEn && (o.useUSDA || o.useOFF)) { const tr = translateAr(o.query); if (tr) { qEn = tr; out.notes.push('تُرجم اسم البحث تلقائياً من القاموس المدمج إلى: ' + tr); } }
+    if ((o.useUSDA || o.useOFF) && !qEn) out.notes.push('قواعد USDA وOpen Food Facts تبحث بالإنجليزية: لم أجد ترجمة لهذا الاسم في القاموس المدمج: اكتبه بالإنجليزية أو فعّل نموذج ذكاء اصطناعي (يحتاج مفتاحاً).');
     const jobs = [];
     if (qEn && o.useUSDA) jobs.push(searchUSDA(o.keys.usda, qEn, { packaged: o.kind === 'packaged' }, fetchFn).then(a => a.slice(0, 4).forEach(x => out.items.push(toDraft(x, ctx)))).catch(e => out.errors.push('USDA: ' + e.message)));
     if (qEn && o.useOFF && (o.kind === 'packaged' || o.kind === 'drink' || !o.useUSDA)) jobs.push(searchOFF(qEn, fetchFn).then(a => a.slice(0, 4).forEach(x => out.items.push(toDraft(x, ctx)))).catch(e => out.errors.push('Open Food Facts: ' + e.message)));
     await Promise.all(jobs);
     out.items = out.items.filter(x => x.valid.usable);
-    /* اختيار الأفضل مع مقارنة تقاطعية */
-    const dbs = out.items.filter(x => x.source !== 'ai' && x.valid.ok), a = out.items.find(x => x.source === 'ai' && x.valid.usable);
+    const dbs = out.items.filter(x => x.source !== 'ai' && x.valid.ok), aiOk = out.items.filter(x => x.source === 'ai');
     let best = null;
-    if (a && dbs.length) {
-      const close = d => { const A = a.draft, B = d.draft; const tol = (x, y, t) => Math.abs(x - y) <= Math.max(t, 0.25 * Math.max(x, y)); return tol(A.kcal, B.kcal, 15) && tol(A.p, B.p, 3) && tol(A.c, B.c, 5) && tol(A.f, B.f, 3); };
-      const m = dbs.find(close);
-      if (m) { best = m; m.verified = true; out.notes.push('✔ قيم الذكاء الاصطناعي تتطابق مع مرجع (' + (m.source === 'usda' ? 'USDA' : 'Open Food Facts') + ') — اعتُمد المرجع.'); }
-      else { best = a; out.notes.push('⚠ قيم الذكاء الاصطناعي تختلف عن المراجع المعثور عليها؛ اعتُمد التقدير مع علامة تقديري. قارن النتائج وصحّح عند الحاجة.'); }
-    } else best = a || dbs[0] || out.items[0] || null;
+    if (aiOk.length && dbs.length) {
+      const m = dbs.find(d => aiOk.some(a => closeDraft(a.draft, d.draft)));
+      if (m) { best = m; m.verified = true; out.notes.push('✔ تقدير الذكاء الاصطناعي يتطابق مع مرجع (' + (m.source === 'usda' ? 'USDA' : 'Open Food Facts') + ') — اعتُمد المرجع.'); }
+      else { best = aiOk[0]; out.notes.push('⚠ تقدير الذكاء الاصطناعي يختلف عن المراجع المعثور عليها؛ اعتُمد التقدير مع علامة تقديري. قارن النتائج وصحّح عند الحاجة.'); }
+    } else if (aiOk.length >= 2) {
+      if (closeDraft(aiOk[0].draft, aiOk[1].draft)) { best = aiOk[0]; best.verified = true; out.notes.push('✔ اتفق نموذجان ذكاء اصطناعي على قيم متقاربة (لا يزال تقديراً وليس مرجعاً).'); }
+      else { best = aiOk[0]; out.notes.push('⚠ اختلف نموذجا الذكاء الاصطناعي في القيم — راجع الاثنين قبل الاعتماد.'); }
+    } else best = aiOk[0] || dbs[0] || out.items[0] || null;
     out.best = best;
     return out;
   }
-  async function testAI(k, fetchFn) { const r = await askClaude(k, 'water', 'beverage', fetchFn); return r; }
+  async function testAI(p, k, fetchFn) { if (typeof p === 'object') { fetchFn = k; k = p; p = 'anthropic'; } return askModel(p, k, 'water', 'beverage', fetchFn); }
 
-  return { getKeys, setKeys, validate, mapUSDA, mapOFF, parseAiJson, toDraft, lookup, searchUSDA, searchOFF, askClaude, testAI, DEFAULT_MODEL, CATS };
+  return { getKeys, setKeys, validate, mapUSDA, mapOFF, parseAiJson, toDraft, lookup, searchUSDA, searchOFF, askClaude, askModel, translateAr, testAI, PROVIDERS, DEFAULT_MODEL, CATS };
 });
+
 </script>
-<script>/* seed.js — القائمة الأولية للأطعمة (كل القيم لكل 100 غ/مل)
+<script>
+/* seed.js — القائمة الأولية للأطعمة (كل القيم لكل 100 غ/مل)
    src: usda = قيمة مرجعية تقريبية من جداول USDA FoodData Central (راجعها عند الحاجة)
         est  = تقدير عام غير دقيق (أدخل قيم عبوتك/مطعمك لاستبداله)
    الترتيب: [kcal, p, c, f, fiber, sugar, sat, sodium] */
@@ -896,8 +939,10 @@ Schema: {"name_ar": string, "name_en": string (short English search name), "stat
 
   window.SEED_FOODS = S;
 })();
+
 </script>
-<script>/* ui.js — أدوات الواجهة المشتركة */
+<script>
+/* ui.js — أدوات الواجهة المشتركة */
 window.UI = (function () {
   const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (s, r = document) => r.querySelector(s);
@@ -955,10 +1000,13 @@ window.UI = (function () {
   const stateBadge = f => f.state === 'raw' ? '<span class="badge">نيئ</span>' : f.state === 'cooked' ? '<span class="badge">مطبوخ</span>' : '';
   const bar = (v, max, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.min(100, max > 0 ? v / max * 100 : 0)}%"></i></div>`;
   const dateAr = s => { const d = new Date(s + 'T12:00:00'); return d.toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); };
-  return { esc, $, $$, fmt, f1, toast, modal, confirm, download, shrinkImage, catName, mealName, srcBadge, stateBadge, bar, dateAr };
+  const nm = s => '<bdi>' + esc(s) + '</bdi>';
+  return { esc, nm, $, $$, fmt, f1, toast, modal, confirm, download, shrinkImage, catName, mealName, srcBadge, stateBadge, bar, dateAr };
 })();
+
 </script>
-<script>/* charts.js — رسوم SVG خفيفة بدون مكتبات */
+<script>
+/* charts.js — رسوم SVG خفيفة بدون مكتبات */
 window.Charts = (function () {
   const esc = UI.esc;
   function ring(pct, o = {}) {
@@ -1013,8 +1061,10 @@ window.Charts = (function () {
   }
   return { ring, bars, line, macroSplit };
 })();
+
 </script>
-<script>/* store.js — التخزين المحلي (localStorage) + نسخ احتياطي */
+<script>
+/* store.js — التخزين المحلي (localStorage) + نسخ احتياطي */
 window.Store = (function () {
   const KEY = CONFIG.STORAGE_KEY;
   const listeners = [];
@@ -1086,8 +1136,10 @@ window.Store = (function () {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S) flush(); });
   return { load, save, flush, day, peekDay, exportJSON, importJSON, wipe, size, MEALS, get s() { return S; }, on: f => listeners.push(f) };
 })();
+
 </script>
-<script>/* app.js — الهيكل والتوجيه (hash router) */
+<script>
+/* app.js — الهيكل والتوجيه (hash router) */
 window.App = (function () {
   const pages = {};
   const NAV = [
@@ -1148,8 +1200,10 @@ window.App = (function () {
   const today = () => Core.dateStr();
   return { init, go, render, register, pages, temp: () => temp, setTemp: v => { temp = v || {}; }, foodsById, T, today, NAV };
 })();
+
 </script>
-<script>/* pages-home.js — الرئيسية + الملف الشخصي */
+<script>
+/* pages-home.js — الرئيسية + الملف الشخصي */
 (function () {
   const { esc, fmt, f1, $, $$ } = UI;
   let period = 'day';
@@ -1283,8 +1337,10 @@ window.App = (function () {
   App.register('home', { render });
   App.register('profile', { render: profile });
 })();
+
 </script>
-<script>/* pages-food.js — المكتبة، إضافة/تعديل طعام، المطاعم + مساعدات الاختيار */
+<script>
+/* pages-food.js — المكتبة، إضافة/تعديل طعام، المطاعم + مساعدات الاختيار */
 (function () {
   const { esc, fmt, f1, $, $$ } = UI;
   const EMO = { breakfast: '🍳', lunch: '🍛', dinner: '🍗', snacks: '🍎', drinks: '🥤', ready: '🧊', fastfood: '🍔', restaurants: '🍽️', recipe: '🍲' };
@@ -1319,7 +1375,7 @@ window.App = (function () {
           let items = App.items().filter(i => !(opts.noAddon && i.addon) && !(opts.onlyAddon && !i.addon));
           if (cat === 'fav') items = items.filter(i => i.fav); else if (cat === 'stock') items = items.filter(i => i.inStock); else if (cat === 'recipe') items = items.filter(i => i.kind === 'recipe'); else if (cat !== 'all') items = items.filter(i => i.cat === cat);
           if (q) items = items.filter(i => Core.normAr(i.name).includes(Core.normAr(q)));
-          $('#pl', api.el).innerHTML = items.length ? items.slice(0, 80).map(i => `<div class="item" data-id="${esc(i.id)}" style="cursor:pointer"><div class="thumb">${i.img ? `<img src="${i.img}" alt="">` : EMO[i.cat] || '🍽️'}</div><div class="grow"><div class="t">${esc(i.name)} ${UI.stateBadge(i)} ${i.est ? '<span class="badge b-warn">تقديري</span>' : ''}</div><div class="s">${perLine(i.per100)} / 100 غ</div></div>${i.fav ? '⭐' : ''}</div>`).join('') : `<div class="empty">لا نتائج. <button class="btn sm primary" id="pai" type="button">🤖 ابحث عنه بالذكاء الاصطناعي</button></div>`;
+          $('#pl', api.el).innerHTML = items.length ? items.slice(0, 80).map(i => `<div class="item" data-id="${esc(i.id)}" style="cursor:pointer"><div class="thumb">${i.img ? `<img src="${i.img}" alt="">` : EMO[i.cat] || '🍽️'}</div><div class="grow"><div class="t">${UI.nm(i.name)} ${UI.stateBadge(i)} ${i.est ? '<span class="badge b-warn">تقديري</span>' : ''}</div><div class="s">${perLine(i.per100)} / 100 غ</div></div>${i.fav ? '⭐' : ''}</div>`).join('') : `<div class="empty">لا نتائج. <button class="btn sm primary" id="pai" type="button">🤖 ابحث عنه بالذكاء الاصطناعي</button></div>`;
           const pai = $('#pai', api.el); if (pai) pai.onclick = () => { App.setTemp({ lookupQ: q }); api.close(); App.go('lookup'); };
           $$('#pl .item', api.el).forEach(el => el.onclick = () => { const it = App.items().find(x => x.id === el.dataset.id); api.close(); cb(it); });
         };
@@ -1343,7 +1399,7 @@ window.App = (function () {
       let list = s.foods.slice();
       if (lib.cat === 'fav') list = list.filter(f => f.fav); else if (lib.cat === 'stock') list = list.filter(f => f.inStock); else if (lib.cat !== 'all') list = list.filter(f => f.cat === lib.cat);
       if (lib.q) list = list.filter(f => Core.normAr(f.name + ' ' + (f.brand || '')).includes(Core.normAr(lib.q)));
-      $('#ll', v).innerHTML = list.length ? list.map(f => `<div class="item" data-id="${esc(f.id)}"><div class="thumb">${f.img ? `<img src="${f.img}" alt="">` : EMO[f.cat] || '🍽️'}</div><div class="grow" data-open style="cursor:pointer"><div class="t">${esc(f.name)} ${UI.stateBadge(f)} ${UI.srcBadge(f)}${f.addon ? ' <span class="badge">إضافة</span>' : ''}</div><div class="s">${perLine(f)} / 100 ${f.cat === 'drinks' ? 'مل' : 'غ'}${f.brand ? ' · ' + esc(f.brand) : ''}</div></div><button class="tog ${f.inStock ? 'on' : ''}" data-stock title="متوفر في المنزل">🏠 ${f.inStock ? 'متوفر' : 'غير متوفر'}</button><button class="star ${f.fav ? 'on' : ''}" data-fav aria-label="مفضل">${f.fav ? '★' : '☆'}</button><a class="icon-btn" href="#/addfood/${encodeURIComponent(f.id)}" aria-label="تعديل" style="text-decoration:none">✏️</a></div>`).join('') : '<div class="empty">لا توجد أطعمة مطابقة.</div>';
+      $('#ll', v).innerHTML = list.length ? list.map(f => `<div class="item" data-id="${esc(f.id)}"><div class="thumb">${f.img ? `<img src="${f.img}" alt="">` : EMO[f.cat] || '🍽️'}</div><div class="grow" data-open style="cursor:pointer"><div class="t">${UI.nm(f.name)} ${UI.stateBadge(f)} ${UI.srcBadge(f)}${f.addon ? ' <span class="badge">إضافة</span>' : ''}</div><div class="s">${perLine(f)} / 100 ${f.cat === 'drinks' ? 'مل' : 'غ'}${f.brand ? ' · ' + esc(f.brand) : ''}</div></div><button class="tog ${f.inStock ? 'on' : ''}" data-stock title="متوفر في المنزل">🏠 ${f.inStock ? 'متوفر' : 'غير متوفر'}</button><button class="star ${f.fav ? 'on' : ''}" data-fav aria-label="مفضل">${f.fav ? '★' : '☆'}</button><a class="icon-btn" href="#/addfood/${encodeURIComponent(f.id)}" aria-label="تعديل" style="text-decoration:none">✏️</a></div>`).join('') : '<div class="empty">لا توجد أطعمة مطابقة.</div>';
       $$('#ll .item', v).forEach(el => {
         const f = s.foods.find(x => x.id === el.dataset.id);
         $('[data-fav]', el).onclick = () => { f.fav = !f.fav; Store.save(); draw(); };
@@ -1428,14 +1484,14 @@ window.App = (function () {
     <div class="alert warn">قيم المطاعم <b>تقديرية وغير دقيقة</b> ما لم تُدخل أنت القيم الفعلية. تظهر في التقارير بعلامة «تقديري» ولا تُعامل كقيمة مؤكدة.</div>
     <form id="rf" class="card"><div class="fgrid">
       <div class="field"><label>اسم المطعم</label><input name="rest" list="rn" placeholder="مثال: مطعم الشام"><datalist id="rn">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
-      <div class="field"><label>الوجبة</label><select name="dish"><option value="__custom">— وجبة أخرى (أدخل القيم) —</option>${dishes.map(d => `<option value="${esc(d.id)}">${esc(d.name)} — ${fmt(d.kcal)} سعرة/100غ ${Core.isEst(d.src) ? '⚠' : ''}</option>`).join('')}</select></div>
+      <div class="field"><label>الوجبة</label><select name="dish"><option value="__custom">— وجبة أخرى (أدخل القيم) —</option>${dishes.map(d => `<option value="${esc(d.id)}">${UI.nm(d.name)} — ${fmt(d.kcal)} سعرة/100غ ${Core.isEst(d.src) ? '⚠' : ''}</option>`).join('')}</select></div>
       <div class="field"><label>الكمية (غرام)</label><input type="number" name="grams" min="1" step="any" placeholder="وزن الوجبة تقريباً"></div>
       <div class="field"><label>الوجبة اليومية</label><select name="slot">${Store.MEALS.map(m => `<option value="${m}" ${m === 'dinner' ? 'selected' : ''}>${UI.mealName[m]}</option>`).join('')}</select></div></div>
       <div id="custom" class="card" style="background:var(--bg);box-shadow:none"><b>قيم الوجبة (إن كانت معروفة من المطعم/القائمة)</b><div class="fgrid c4" style="margin-top:8px">${[['ckcal', 'سعرات للوجبة كاملة'], ['cp', 'بروتين غ'], ['cc', 'كربوهيدرات غ'], ['cf', 'دهون غ']].map(k => `<div class="field"><label>${k[1]}</label><input type="number" min="0" step="any" name="${k[0]}"></div>`).join('')}</div><div class="field"><label>اسم الوجبة</label><input name="cname" placeholder="مثال: برغر دجاج مع بطاطا"></div><p class="small muted" style="margin:0">إذا أدخلتها فتُسجَّل كقيمة معلومة (ليست تقديرية).</p></div>
-      <h3>الصوصات والإضافات</h3><div class="row" id="ad">${addons.map(a => `<div style="min-width:150px"><label class="chk"><input type="checkbox" data-a="${esc(a.id)}"> ${esc(a.name)}</label><input type="number" min="1" value="1" data-q="${esc(a.id)}" style="margin-top:4px;min-height:36px" aria-label="عدد ${esc(a.name)}"><span class="small muted">${esc(a.unitName || 'حصة')}</span></div>`).join('')}</div>
+      <h3>الصوصات والإضافات</h3><div class="row" id="ad">${addons.map(a => `<div style="min-width:150px"><label class="chk"><input type="checkbox" data-a="${esc(a.id)}"> ${UI.nm(a.name)}</label><input type="number" min="1" value="1" data-q="${esc(a.id)}" style="margin-top:4px;min-height:36px" aria-label="عدد ${UI.nm(a.name)}"><span class="small muted">${esc(a.unitName || 'حصة')}</span></div>`).join('')}</div>
       <div id="rprev" style="margin-top:12px"></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" type="submit">تسجيل في اليوم</button></div></form>
-    <div class="card"><h3>سجل زياراتك الأخيرة</h3>${past.length ? '<table class="t"><tr><th>التاريخ</th><th>المطعم</th><th>الوجبة</th><th>سعرات</th></tr>' + past.slice(0, 15).map(e => `<tr><td>${e.date}</td><td>${esc(e.restaurant)}</td><td>${esc(e.name)} ${e.est ? '<span class="badge b-warn">تقديري</span>' : ''}</td><td class="num">${fmt(e.n.kcal)}</td></tr>`).join('') + '</table>' : '<div class="empty">لم تسجل وجبات مطاعم بعد.</div>'}</div></div>`;
+    <div class="card"><h3>سجل زياراتك الأخيرة</h3>${past.length ? '<table class="t"><tr><th>التاريخ</th><th>المطعم</th><th>الوجبة</th><th>سعرات</th></tr>' + past.slice(0, 15).map(e => `<tr><td>${e.date}</td><td>${esc(e.restaurant)}</td><td>${UI.nm(e.name)} ${e.est ? '<span class="badge b-warn">تقديري</span>' : ''}</td><td class="num">${fmt(e.n.kcal)}</td></tr>`).join('') + '</table>' : '<div class="empty">لم تسجل وجبات مطاعم بعد.</div>'}</div></div>`;
     const form = $('#rf', v);
     const calc = () => {
       const fd = new FormData(form), id = fd.get('dish'); const adds = [];
@@ -1469,8 +1525,10 @@ window.App = (function () {
   App.register('restaurants', { render: restaurants });
   App.EMO = EMO;
 })();
+
 </script>
-<script>/* pages-eval.js — قيّم منتجاً + تحليل صورة ملصق */
+<script>
+/* pages-eval.js — قيّم منتجاً + تحليل صورة ملصق */
 (function () {
   const { esc, fmt, f1, $, $$ } = UI;
   const KEYS = [['kcal', 'السعرات (kcal) *'], ['p', 'البروتين غ *'], ['c', 'الكربوهيدرات الكلية غ *'], ['sugar', 'السكريات الكلية غ'], ['addedSugar', 'السكر المضاف غ'], ['fiber', 'الألياف غ'], ['f', 'الدهون الكلية غ *'], ['sat', 'الدهون المشبعة غ'], ['trans', 'الدهون المتحولة غ'], ['sodium', 'الصوديوم ملغ'], ['caffeine', 'الكافيين ملغ']];
@@ -1525,7 +1583,7 @@ window.App = (function () {
     const sv = r.serving, scls = r.fit.cls;
     /* بدائل */
     const alts = Store.s.foods.filter(f => f.cat === inp.libCat && !f.addon).map(f => ({ f, r: Core.rateFood(f) })).filter(x => x.r && x.r.ok && x.r.score >= r.score + 5 && x.r.fit.key !== 'avoid').sort((a, b) => b.r.score - a.r.score).slice(0, 3);
-    box.innerHTML = `<div class="card"><div class="score"><div class="big ${scls}">${r.score}</div><div class="grow"><h2 style="margin:0">${esc(inp.name)}</h2><div><span class="badge b-${scls === 'good' ? 'ok' : scls}" style="font-size:.9rem">${r.fit.label}</span></div><div class="small muted" style="margin-top:6px">⚠ الدرجة أداة مقارنة داخل التطبيق مبنية على معايير غذائية عامة، <b>وليست تصنيفاً طبياً معتمداً</b>.</div></div></div>
+    box.innerHTML = `<div class="card"><div class="score"><div class="big ${scls}">${r.score}</div><div class="grow"><h2 style="margin:0">${UI.nm(inp.name)}</h2><div><span class="badge b-${scls === 'good' ? 'ok' : scls}" style="font-size:.9rem">${r.fit.label}</span></div><div class="small muted" style="margin-top:6px">⚠ الدرجة أداة مقارنة داخل التطبيق مبنية على معايير غذائية عامة، <b>وليست تصنيفاً طبياً معتمداً</b>.</div></div></div>
       ${r.completeness < 100 ? `<div class="alert warn"><b>اكتمال البيانات ${r.completeness}%:</b> ${r.importantMissing.length ? 'ينقصنا ' + r.importantMissing.join('، ') + '. ' : ''}الدرجة محسوبة على المعايير المتوفرة فقط — أكمل الناقص لتقييم أدق.</div>` : ''}
       ${r.caps.map(c => `<div class="alert info">${esc(c)}</div>`).join('')}
       <h3>لماذا هذه الدرجة؟</h3><table class="t">${r.reasons.map(x => `<tr><td>${esc(x.label)}${x.partial ? ' <span class="badge b-warn">جزئي</span>' : ''}</td><td style="width:45%">${UI.bar(x.pts, x.max, x.pts / x.max >= 0.7 ? '' : x.pts / x.max >= 0.4 ? 'c' : 'f')}</td><td class="num">${x.pts}/${x.max}</td></tr>`).join('')}</table>
@@ -1535,7 +1593,7 @@ window.App = (function () {
       <div class="card" style="background:var(--primary-soft);box-shadow:none"><h3>📏 الكمية المقترحة في الوجبة الواحدة</h3><div style="font-size:1.4rem;font-weight:800">${sv.byGrams ? fmt(sv.qty) + ' ' + sv.unit : (sv.qty === 1 ? 'حصة واحدة' : f1(sv.qty) + ' حصة')}</div>
       <div class="small">≈ ${Core.has(sv.n.kcal) ? fmt(sv.n.kcal) : '—'} سعرة · بروتين ${Core.has(sv.n.p) ? f1(sv.n.p) : '—'} غ · كربوهيدرات ${Core.has(sv.n.c) ? f1(sv.n.c) : '—'} غ · دهون ${Core.has(sv.n.f) ? f1(sv.n.f) : '—'} غ${Core.has(sv.n.sodium) ? ' · صوديوم ' + fmt(sv.n.sodium) + ' ملغ' : ''}</div>
       <div class="small muted">${sv.limitedBy ? 'محدودة بـ: ' + sv.limitedBy + '. ' : ''}${sv.note || ''} هذا اقتراح للوجبة الواحدة وليس منعاً.</div></div>
-      ${alts.length ? `<h3>🔄 بدائل أفضل من مكتبتك</h3>${alts.map(a => `<div class="item"><div class="grow"><div class="t">${esc(a.f.name)}</div><div class="s">${fmt(a.f.kcal)} سعرة · بروتين ${f1(a.f.p)} · ألياف ${f1(a.f.fiber)} لكل 100</div></div><span class="badge b-ok">${a.r.score}/100</span></div>`).join('')}` : `<p class="small muted">لا توجد بدائل أعلى تقييماً بوضوح في تصنيف «${UI.catName[inp.libCat]}» بمكتبتك.</p>`}
+      ${alts.length ? `<h3>🔄 بدائل أفضل من مكتبتك</h3>${alts.map(a => `<div class="item"><div class="grow"><div class="t">${UI.nm(a.f.name)}</div><div class="s">${fmt(a.f.kcal)} سعرة · بروتين ${f1(a.f.p)} · ألياف ${f1(a.f.fiber)} لكل 100</div></div><span class="badge b-ok">${a.r.score}/100</span></div>`).join('')}` : `<p class="small muted">لا توجد بدائل أعلى تقييماً بوضوح في تصنيف «${UI.catName[inp.libCat]}» بمكتبتك.</p>`}
       <div class="row" style="margin-top:12px"><button class="btn" id="svp">💾 احفظ في سجل المنتجات</button>${r.per100 ? '<button class="btn" id="tolib">➕ أضف إلى مكتبتي</button>' : ''}<button class="btn primary" id="tolog">🍽️ سجّله كوجبة</button></div></div>`;
     box.scrollIntoView({ behavior: 'smooth' });
     $('#svp', box).onclick = () => { Store.s.products.unshift({ id: Core.uid(), date: App.today(), inp: JSON.parse(JSON.stringify(inp)), score: r.score, fit: r.fit.label }); Store.save(); UI.toast('تم الحفظ في السجل', 'ok'); drawHist(v); };
@@ -1556,7 +1614,7 @@ window.App = (function () {
   }
   function drawHist(v) {
     const box = $('#hist', v), ps = Store.s.products;
-    box.innerHTML = ps.length ? ps.map(p => `<div class="item" data-id="${p.id}"><div class="thumb">${p.inp.imgFront ? `<img src="${p.inp.imgFront}" alt="">` : '🛒'}</div><div class="grow"><div class="t">${esc(p.inp.name)}</div><div class="s">${p.date} · ${esc(p.fit)} · ${esc(p.inp.brand || '')}</div></div><span class="badge">${p.score}/100</span><button class="btn sm" data-open>فتح</button><button class="icon-btn" data-del aria-label="حذف">🗑️</button></div>`).join('') : '<div class="empty">لا توجد منتجات محفوظة.</div>';
+    box.innerHTML = ps.length ? ps.map(p => `<div class="item" data-id="${p.id}"><div class="thumb">${p.inp.imgFront ? `<img src="${p.inp.imgFront}" alt="">` : '🛒'}</div><div class="grow"><div class="t">${UI.nm(p.inp.name)}</div><div class="s">${p.date} · ${esc(p.fit)} · ${esc(p.inp.brand || '')}</div></div><span class="badge">${p.score}/100</span><button class="btn sm" data-open>فتح</button><button class="icon-btn" data-del aria-label="حذف">🗑️</button></div>`).join('') : '<div class="empty">لا توجد منتجات محفوظة.</div>';
     $$('.item', box).forEach(el => { const p = ps.find(x => x.id === el.dataset.id); $('[data-open]', el).onclick = () => { draft = Object.assign(blank(), JSON.parse(JSON.stringify(p.inp))); evalPage(v); showResult(v, draft, App.T()); }; $('[data-del]', el).onclick = async () => { if (await UI.confirm('حذف المنتج من السجل؟', 'حذف', true)) { Store.s.products = Store.s.products.filter(x => x.id !== p.id); Store.save(); drawHist(v); } }; });
   }
 
@@ -1621,11 +1679,13 @@ window.App = (function () {
   App.register('eval', { render: evalPage });
   App.register('label', { render: label });
 })();
+
 </script>
-<script>/* pages-lookup.js — البحث الذكي عن القيم الغذائية */
+<script>
+/* pages-lookup.js — البحث الذكي عن القيم الغذائية */
 (function () {
   const { esc, fmt, f1, $, $$ } = UI;
-  let S = { q: '', kind: 'dish', state: '', useAI: true, useUSDA: true, useOFF: true, auto: true };
+  let S = { q: '', kind: 'dish', state: '', ai: { anthropic: true, openai: true, gemini: true }, useAI: true, useUSDA: true, useOFF: true, auto: false };
   let last = null, added = {};
 
   function addFoodFromDraft(d) {
@@ -1637,46 +1697,57 @@ window.App = (function () {
 
   function page(v) {
     const t = App.temp(); if (t.lookupQ) { S.q = t.lookupQ; App.setTemp({}); }
-    const k = AI.getKeys(), hasAI = !!k.anthropic;
-    if (!hasAI) S.useAI = false;
+    const k = AI.getKeys(), PV = AI.PROVIDERS, IDS = { anthropic: ['uai', 'kA', 'kM', 'ktest'], openai: ['uoa', 'kO', 'kMO', 'ktestO'], gemini: ['ugm', 'kG', 'kMG', 'ktestG'] };
+    const hasAny = Object.keys(PV).some(x => k[x]);
+    const pchk = Object.keys(PV).map(x => `<label class="chk"><input type="checkbox" id="${IDS[x][0]}" ${k[x] && S.ai[x] ? 'checked' : ''} ${k[x] ? '' : 'disabled'}> 🤖 ${PV[x].name}${k[x] ? '' : ' <span class="small muted">(بلا مفتاح)</span>'}</label>`).join('');
+    const pset = { anthropic: ['Anthropic (Claude)', 'sk-ant-…', 'console.anthropic.com'], openai: ['OpenAI (ChatGPT)', 'sk-…', 'platform.openai.com'], gemini: ['Google (Gemini)', 'AIza…', 'aistudio.google.com'] };
+    const kblocks = Object.keys(PV).map(x => `<div class="field"><label>مفتاح ${pset[x][0]}</label><input type="password" id="${IDS[x][1]}" value="${esc(k[x])}" placeholder="${pset[x][1]}" autocomplete="off"></div><div class="fgrid"><div class="field"><label>النموذج (قابل للتعديل)</label><input id="${IDS[x][2]}" value="${esc(k.models[x])}"></div><div class="field"><label>&nbsp;</label><button class="btn" id="${IDS[x][3]}">اختبار ${PV[x].name}</button></div></div>`).join('');
     v.innerHTML = `<div class="page"><div class="page-head"><h2>🤖 بحث ذكي عن القيم الغذائية</h2></div>
-    <div class="alert info">اكتب اسم الأكلة أو المادة، ويبحث التطبيق في <b>USDA</b> و<b>Open Food Facts</b> ويستعين (اختيارياً) بالذكاء الاصطناعي للأكلات المحلية، ثم <b>يضيف أفضل نتيجة إلى مكتبتك</b> مع تسجيل مصدرها. ما يأتي من الذكاء الاصطناعي يُعلَّم «تقديري ⚠» ويُراجَع.</div>
+    <div class="alert info">اكتب اسم الأكلة أو المادة، ويبحث التطبيق في <b>USDA</b> و<b>Open Food Facts</b> ويستعين (اختيارياً) بالذكاء الاصطناعي للأكلات المحلية، ثم <b>يضيف أفضل نتيجة إلى مكتبتك</b> بعد أن تعتمد المصدر الذي تثق به. ما يأتي من الذكاء الاصطناعي يُعلَّم «تقديري ⚠» ويُراجَع.</div>
     <form id="lf" class="card"><div class="field"><label>اسم الأكلة / المادة</label><input id="lq" class="big-input" style="font-size:1.3rem;text-align:start" value="${esc(S.q)}" placeholder="مثال: دولمة، باجة، تمن عنبر، Greek yogurt…" autocomplete="off"></div>
     <div class="fgrid c3"><div class="field"><label>النوع</label><select id="lk">${[['dish', 'وجبة/أكلة جاهزة'], ['raw', 'مادة خام / مكوّن'], ['packaged', 'منتج معبأ من السوق'], ['drink', 'مشروب'], ['restaurant', 'وجبة مطعم']].map(x => `<option value="${x[0]}" ${S.kind === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>
     <div class="field"><label>الحالة</label><select id="ls"><option value="" ${!S.state ? 'selected' : ''}>غير محددة</option><option value="raw" ${S.state === 'raw' ? 'selected' : ''}>نيئ</option><option value="cooked" ${S.state === 'cooked' ? 'selected' : ''}>مطبوخ</option></select></div></div>
-    <div class="row" style="margin-bottom:10px"><label class="chk"><input type="checkbox" id="uai" ${S.useAI ? 'checked' : ''} ${hasAI ? '' : 'disabled'}> 🤖 الذكاء الاصطناعي ${hasAI ? '' : '<span class="small muted">(أدخل المفتاح بالأسفل)</span>'}</label><label class="chk"><input type="checkbox" id="uus" ${S.useUSDA ? 'checked' : ''}> USDA</label><label class="chk"><input type="checkbox" id="uof" ${S.useOFF ? 'checked' : ''}> Open Food Facts</label></div>
-    <label class="chk" style="margin-bottom:12px"><input type="checkbox" id="uau" ${S.auto ? 'checked' : ''}> أضف أفضل نتيجة تلقائياً إلى مكتبتي (مع إمكانية التراجع والتعديل)</label>
-    <button class="btn primary" type="submit" id="lgo">🔎 ابحث</button></form>
+    <div class="row" style="margin-bottom:10px">${pchk}<label class="chk"><input type="checkbox" id="uus" ${S.useUSDA ? 'checked' : ''}> USDA</label><label class="chk"><input type="checkbox" id="uof" ${S.useOFF ? 'checked' : ''}> Open Food Facts</label></div>
+    <label class="chk" style="margin-bottom:12px"><input type="checkbox" id="uau" ${S.auto ? 'checked' : ''}> أضف أفضل نتيجة تلقائياً دون سؤال (يمكن التراجع)</label>
+    <button class="btn primary" type="submit" id="lgo">🔎 ابحث في المصادر المحددة</button>
+    <div class="small muted" style="margin:12px 0 6px">أو ابحث في موقع واحد فقط:</div>
+    <div class="row" id="onlyrow">${Object.keys(PV).map(x => `<button type="button" class="btn sm ${k[x] ? '' : 'ghost'}" data-only="${x}">${PV[x].name}${k[x] ? '' : ' 🔒'}</button>`).join('')}<button type="button" class="btn sm" data-only="usda">USDA</button><button type="button" class="btn sm" data-only="off">Open Food Facts</button></div></form>
     <div id="lres"></div>
-    <details class="card" ${hasAI ? '' : 'open'}><summary><b>⚙️ إعدادات البحث الذكي والمفاتيح</b></summary>
-      <div class="alert warn small" style="margin-top:10px"><b>الخصوصية والتكلفة:</b> اسم الأكلة فقط يُرسَل للخدمة. المفاتيح تُحفظ <b>على هذا الجهاز فقط</b> وليست في كود التطبيق ولا في النسخة الاحتياطية، لكن من يملك جهازك يستطيع رؤيتها. استعمل مفتاحاً بحد إنفاق منخفض. الطلب الواحد للذكاء الاصطناعي يكلّف عادةً أجزاء من السنت. USDA وOpen Food Facts مجانيان.</div>
-      <div class="field"><label>مفتاح Anthropic (Claude) — للأكلات غير الموجودة بالقواعد</label><input type="password" id="kA" value="${esc(k.anthropic)}" placeholder="sk-ant-…" autocomplete="off"></div>
-      <div class="fgrid"><div class="field"><label>النموذج</label><input id="kM" value="${esc(k.model)}"></div><div class="field"><label>مفتاح USDA المجاني (اختياري)</label><input type="password" id="kU" value="${esc(k.usda)}" placeholder="بدونه يُستعمل DEMO_KEY محدود"></div></div>
+    <details class="card" ${hasAny ? '' : 'open'}><summary><b>⚙️ إعدادات البحث الذكي والمفاتيح</b></summary>
+      <div class="alert warn small" style="margin-top:10px"><b>ما هو المفتاح؟</b> كلمة سر تعطيها الشركة (OpenAI/Google/Anthropic) لتسمح للتطبيق باستعمال خدمتها، ولا يمكن الاتصال بهذه الخدمات بدونه. اختياري: بدون أي مفتاح يعمل البحث في USDA وOpen Food Facts مباشرة. <br><b>الخصوصية والتكلفة:</b> اسم الأكلة فقط يُرسَل للخدمة. المفاتيح تُحفظ <b>على هذا الجهاز فقط</b> وليست في كود التطبيق ولا في النسخة الاحتياطية، لكن من يملك جهازك يستطيع رؤيتها. استعمل مفتاحاً بحد إنفاق منخفض. الطلب الواحد يكلّف عادةً أجزاء من السنت (نماذج gpt-4o-mini وGemini Flash رخيصة جداً، وقد يوفّر Gemini حصة مجانية — تحقق من شروط Google). USDA وOpen Food Facts مجانيان.</div>
+      ${kblocks}<div class="field"><label>مفتاح USDA المجاني (اختياري)</label><input type="password" id="kU" value="${esc(k.usda)}" placeholder="بدونه يُستعمل DEMO_KEY محدود"></div>
       <div class="row"><button class="btn" id="ksave">حفظ</button><button class="btn" id="ktest">اختبار الاتصال</button><button class="btn ghost" id="kdel">مسح المفاتيح</button></div><div id="kout" class="small" style="margin-top:8px"></div>
-      <p class="small muted">احصل على مفتاح USDA مجاناً من fdc.nal.usda.gov/api-key-signup. مفتاح Anthropic من console.anthropic.com. للأمان الأعلى يُفضَّل وسيط خلفي (انظر README).</p></details></div>`;
+      <p class="small muted">احصل على مفتاح USDA مجاناً من fdc.nal.usda.gov/api-key-signup. مفاتيح الذكاء الاصطناعي: console.anthropic.com (Claude) · platform.openai.com (ChatGPT) · aistudio.google.com (Gemini). يكفي مفتاح واحد؛ وعند تفعيل أكثر من نموذج تتم المقارنة بينها (اتفاقهما يرفع الثقة). اسم النموذج الافتراضي قد يتغير عند المزوّد فعدّله إن ظهر خطأ «اسم النموذج». للأمان الأعلى يُفضَّل وسيط خلفي (انظر README).</p></details></div>`;
     const ro = $('#lres', v);
-    $('#ksave', v).onclick = e => { e.preventDefault(); AI.setKeys({ anthropic: $('#kA', v).value.trim(), usda: $('#kU', v).value.trim(), model: $('#kM', v).value.trim() || AI.DEFAULT_MODEL }); UI.toast('تم حفظ المفاتيح على جهازك', 'ok'); S.useAI = !!$('#kA', v).value.trim(); page(v); };
-    $('#kdel', v).onclick = e => { e.preventDefault(); AI.setKeys({ anthropic: '', usda: '', model: AI.DEFAULT_MODEL }); UI.toast('تم المسح'); page(v); };
-    $('#ktest', v).onclick = async e => { e.preventDefault(); const kk = { anthropic: $('#kA', v).value.trim(), usda: $('#kU', v).value.trim(), model: $('#kM', v).value.trim() || AI.DEFAULT_MODEL }; $('#kout', v).textContent = 'جارٍ الاختبار…'; try { await AI.testAI(kk, (u, o) => fetch(u, o)); $('#kout', v).innerHTML = '<span style="color:var(--good)">✔ الاتصال يعمل.</span>'; } catch (er) { $('#kout', v).innerHTML = '<span style="color:var(--bad)">✖ ' + esc(er.message) + '</span>'; } };
+    const readKeys = () => { const o = { usda: $('#kU', v).value.trim(), models: {} }; Object.keys(PV).forEach(x => { o[x] = $('#' + IDS[x][1], v).value.trim(); o.models[x] = $('#' + IDS[x][2], v).value.trim() || PV[x].defModel; }); return o; };
+    $('#ksave', v).onclick = e => { e.preventDefault(); const o = readKeys(); const old = AI.getKeys(); Object.keys(PV).forEach(x => { if (o[x] && !old[x]) S.ai[x] = true; }); AI.setKeys(o); UI.toast('تم حفظ المفاتيح على جهازك', 'ok'); page(v); };
+    $('#kdel', v).onclick = e => { e.preventDefault(); AI.setKeys({ usda: '', models: {} }); UI.toast('تم المسح'); page(v); };
+    Object.keys(PV).forEach(x => { $('#' + IDS[x][3], v).onclick = async e => { e.preventDefault(); const o = $('#kout', v); o.textContent = 'جارٍ اختبار ' + PV[x].name + '…'; try { await AI.testAI(x, readKeys(), (u, op) => fetch(u, op)); o.innerHTML = '<span style="color:var(--good)">✔ ' + PV[x].name + ': الاتصال يعمل.</span>'; } catch (er) { o.innerHTML = '<span style="color:var(--bad)">✖ ' + esc(er.message) + '</span>'; } }; });
     const render = () => { if (!last) { ro.innerHTML = ''; return; } ro.innerHTML = results(last); wire(); };
     const wire = () => {
-      $$('[data-add]', ro).forEach(b => b.onclick = () => { const it = last.items[+b.dataset.add]; const f = addFoodFromDraft(it.draft); added[b.dataset.add] = f.id; UI.toast('أُضيف «' + f.name + '» إلى مكتبتك', 'ok'); render(); });
+      $$('[data-add]', ro).forEach(b => b.onclick = () => { const it = last.items[+b.dataset.add]; const f = addFoodFromDraft(it.draft); added[b.dataset.add] = f.id; UI.toast('اعتُمد «' + f.name + '» — صار متاحاً في مكتبتك واختيار الوجبات', 'ok'); render(); });
       $$('[data-edit]', ro).forEach(b => b.onclick = () => { App.setTemp({ foodDraft: last.items[+b.dataset.edit].draft }); App.go('addfood'); });
       $$('[data-undo]', ro).forEach(b => b.onclick = () => { const id = added[b.dataset.undo]; Store.s.foods = Store.s.foods.filter(x => x.id !== id); delete added[b.dataset.undo]; Store.save(); UI.toast('تم التراجع'); render(); });
     };
-    $('#lf', v).onsubmit = async e => {
-      e.preventDefault();
-      S = { q: $('#lq', v).value.trim(), kind: $('#lk', v).value, state: $('#ls', v).value, useAI: $('#uai', v).checked, useUSDA: $('#uus', v).checked, useOFF: $('#uof', v).checked, auto: $('#uau', v).checked };
+    $$('[data-only]', v).forEach(b => b.onclick = () => run(b.dataset.only));
+    $('#lf', v).onsubmit = e => { e.preventDefault(); run(null); };
+    async function run(only) {
+      const ai = {}; Object.keys(PV).forEach(x => ai[x] = $('#' + IDS[x][0], v).checked);
+      if (only) {
+        if (PV[only] && !k[only]) return UI.toast('أدخل مفتاح ' + PV[only].name + ' من الإعدادات بالأسفل أولاً', 'bad');
+        Object.keys(PV).forEach(x => ai[x] = x === only);
+      }
+      S = { q: $('#lq', v).value.trim(), kind: $('#lk', v).value, state: $('#ls', v).value, ai, useAI: Object.keys(PV).some(x => ai[x] && k[x]), useUSDA: only ? only === 'usda' : $('#uus', v).checked, useOFF: only ? only === 'off' : $('#uof', v).checked, auto: $('#uau', v).checked };
       if (!S.q) return UI.toast('اكتب اسم الأكلة أو المادة', 'bad');
       if (!S.useAI && !S.useUSDA && !S.useOFF) return UI.toast('اختر مصدراً واحداً على الأقل', 'bad');
       const btn = $('#lgo', v); btn.disabled = true; btn.textContent = 'جارٍ البحث…'; ro.innerHTML = '<div class="empty">⏳ يبحث ويقارن المصادر…</div>'; added = {};
       try {
-        last = await AI.lookup({ query: S.q, kind: S.kind, state: S.state, useAI: S.useAI, useUSDA: S.useUSDA, useOFF: S.useOFF, keys: AI.getKeys() }, (u, o) => fetch(u, o));
+        last = await AI.lookup({ query: S.q, kind: S.kind, state: S.state, providers: Object.keys(PV).filter(x => S.ai[x] && AI.getKeys()[x]), useUSDA: S.useUSDA, useOFF: S.useOFF, keys: AI.getKeys() }, (u, o) => fetch(u, o));
         if (S.auto && last.best && last.best.valid.ok) { const i = last.items.indexOf(last.best); added[i] = addFoodFromDraft(last.best.draft).id; last.autoAdded = true; }
         else if (S.auto && last.best) last.autoSkipped = true;
       } catch (er) { last = { items: [], errors: [er.message], notes: [] }; }
-      btn.disabled = false; btn.textContent = '🔎 ابحث'; render();
-    };
+      btn.disabled = false; btn.textContent = '🔎 ابحث في المصادر المحددة'; render();
+    }
     function results(r) {
       let h = '';
       r.errors.forEach(x => h += `<div class="alert bad">${esc(x)}</div>`);
@@ -1684,12 +1755,22 @@ window.App = (function () {
       if (r.autoAdded) h += `<div class="alert good"><b>✔ أُضيفت أفضل نتيجة تلقائياً إلى مكتبتك.</b> يمكنك التراجع أو تعديلها من البطاقة المظللة.</div>`;
       if (r.autoSkipped) h += `<div class="alert warn">لم أُضف تلقائياً لأن أفضل نتيجة فيها تحذيرات في القيم؛ راجعها ثم اضغط «أضف».</div>`;
       if (!r.items.length) return h + '<div class="empty">لا نتائج صالحة. جرّب اسماً آخر أو الإنجليزية، أو فعّل الذكاء الاصطناعي، أو أضف الطعام يدوياً من <a href="#/addfood">إضافة طعام</a>.</div>';
-      r.items.forEach((it, i) => {
-        const d = it.draft, isBest = it === r.best, src = { usda: ['USDA', 'b-ok'], off: ['Open Food Facts', 'b-info'], ai: ['ذكاء اصطناعي ⚠ تقديري', 'b-warn'] }[it.source];
-        h += `<div class="card" style="${isBest ? 'border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)' : ''}"><div class="row sp"><div class="grow"><div class="t" style="font-weight:800">${esc(d.name)} ${UI.stateBadge(d)} ${isBest ? '<span class="badge b-ok">الأفضل</span>' : ''}</div><div class="small muted">${esc(it.brand || '')} ${it.dataType ? '· ' + esc(it.dataType) : ''} ${it.source !== 'ai' && it.title !== d.name ? '· ' + esc(it.title) : ''}</div></div><span class="badge ${src[1]}">${src[0]}</span></div>
-        <p style="margin:8px 0" class="num" dir="rtl">${line(it.draft)} <span class="small muted">/ 100 ${d.cat === 'drinks' ? 'مل' : 'غ'}</span></p>
-        ${it.verified ? '<div class="alert good small">✔ مطابقة لتقدير الذكاء الاصطناعي</div>' : ''}${it.confidence ? `<div class="small muted">ثقة النموذج: ${{ high: 'عالية', medium: 'متوسطة', low: 'منخفضة' }[it.confidence]}</div>` : ''}${d.note ? `<div class="small muted">${esc(d.note)}</div>` : ''}${it.valid.warn.map(w => `<div class="alert warn small">⚠ ${esc(w)}</div>`).join('')}
-        <div class="row" style="margin-top:8px">${added[i] ? `<span class="badge b-ok">✔ مُضاف إلى مكتبتي</span><button class="btn sm ghost" data-undo="${i}">تراجع</button>` : `<button class="btn sm primary" data-add="${i}">➕ أضف إلى مكتبتي</button>`}<button class="btn sm" data-edit="${i}">✏️ راجع وعدّل</button></div></div>`;
+      const groups = [];
+      Object.keys(PV).forEach(x => groups.push({ key: x, name: PV[x].name + ' 🤖', has: !!AI.getKeys()[x], on: S.ai[x] && !!AI.getKeys()[x], match: it => it.source === 'ai' && it.provider === x }));
+      groups.push({ key: 'usda', name: 'USDA (مرجع حكومي)', has: true, on: S.useUSDA, match: it => it.source === 'usda' }, { key: 'off', name: 'Open Food Facts', has: true, on: S.useOFF, match: it => it.source === 'off' });
+      groups.forEach(g => {
+        const its = r.items.map((it, i) => ({ it, i })).filter(x => g.match(x.it));
+        if (!g.has) { h += `<div class="card" style="opacity:.6;padding:10px 14px"><b>${g.name}</b> <span class="small muted">— غير مفعّل (يحتاج مفتاحاً من الإعدادات بالأسفل)</span></div>`; return; }
+        if (!g.on) return;
+        if (!its.length) { h += `<div class="card" style="padding:10px 14px"><b>${g.name}</b> <span class="small muted">— لا نتيجة صالحة</span></div>`; return; }
+        its.forEach(({ it, i }) => {
+          const d = it.draft, isBest = it === r.best;
+          h += `<details class="card" style="padding:0;${isBest ? 'border-color:var(--primary)' : ''}"><summary style="padding:12px 14px;cursor:pointer"><b>${g.name}</b> · ${UI.nm(d.name)} ${isBest ? '<span class="badge b-ok">الأفضل</span>' : ''} ${added[i] ? '<span class="badge b-ok">✔ مُعتمد</span>' : ''}<div class="small num muted" dir="rtl">${Core.has(d.kcal) ? fmt(d.kcal) : '—'} سعرة / 100 ${d.cat === 'drinks' ? 'مل' : 'غ'}</div></summary>
+          <div style="padding:0 14px 14px"><div class="row sp"><div class="small muted">${esc(it.brand || '')} ${it.dataType ? '· ' + esc(it.dataType) : ''} ${it.source !== 'ai' && it.title !== d.name ? '· ' + esc(it.title) : ''}</div>${UI.stateBadge(d)}</div>
+          <p style="margin:8px 0" class="num" dir="rtl">${line(it.draft)} <span class="small muted">/ 100 ${d.cat === 'drinks' ? 'مل' : 'غ'}</span></p>
+          ${it.verified ? '<div class="alert good small">✔ مطابقة لمرجع أو لنموذج آخر</div>' : ''}${it.confidence ? `<div class="small muted">ثقة النموذج: ${{ high: 'عالية', medium: 'متوسطة', low: 'منخفضة' }[it.confidence]} — تقدير وليس مرجعاً</div>` : ''}${d.note ? `<div class="small muted">${esc(d.note)}</div>` : ''}${it.valid.warn.map(w => `<div class="alert warn small">⚠ ${esc(w)}</div>`).join('')}
+          <div class="row" style="margin-top:8px">${added[i] ? `<span class="badge b-ok">✔ مُضاف إلى مكتبتي ووجباتي</span><button class="btn sm ghost" data-undo="${i}">تراجع</button>` : `<button class="btn sm primary" data-add="${i}">✅ اعتمد هذا المصدر</button>`}<button class="btn sm" data-edit="${i}">✏️ راجع وعدّل</button></div></div></details>`;
+        });
       });
       return h;
     }
@@ -1698,8 +1779,10 @@ window.App = (function () {
   }
   App.register('lookup', { render: page });
 })();
+
 </script>
-<script>/* pages-meals.js — الوجبات اليومية + الميزان، الوصفات، اقتراح وجبة */
+<script>
+/* pages-meals.js — الوجبات اليومية + الميزان، الوصفات، اقتراح وجبة */
 (function () {
   const { esc, fmt, f1, $, $$ } = UI;
   let curDate = null;
@@ -1719,7 +1802,7 @@ window.App = (function () {
       actions: [{ label: 'إلغاء', cls: 'ghost' }, { label: 'إضافة', cls: 'primary', onClick: api => { const g = net(api); if (!(g > 0)) { UI.toast('أدخل وزناً صحيحاً', 'bad'); return false; } const mm = $('#ae-m', api.el).value; Store.day(date).meals[mm].push(App.makeEntry(it, g)); Store.save(); UI.toast('تمت الإضافة', 'ok'); onDone && onDone(); } }],
       onMount(api) {
         const draw = () => {
-          $('#ae-h', api.el).innerHTML = `<div class="row sp"><div><b>${esc(it.name)}</b> ${UI.stateBadge(it)} ${it.est ? '<span class="badge b-warn">قيمة تقديرية</span>' : ''}</div></div>` + (it.pair ? `<div class="seg" style="margin:8px 0"><button type="button" data-st="${it.state === 'raw' ? 'raw' : 'cooked'}" class="on">${it.state === 'raw' ? 'نيئ (قبل الطبخ)' : 'مطبوخ'}</button><button type="button" data-sw>${it.state === 'raw' ? 'تحويل إلى مطبوخ' : 'تحويل إلى نيئ'}</button></div><div class="small muted">يُستعمل جدول غذائي مختلف للنيئ والمطبوخ — اختر ما وزنته فعلاً.</div>` : '');
+          $('#ae-h', api.el).innerHTML = `<div class="row sp"><div><b>${UI.nm(it.name)}</b> ${UI.stateBadge(it)} ${it.est ? '<span class="badge b-warn">قيمة تقديرية</span>' : ''}</div></div>` + (it.pair ? `<div class="seg" style="margin:8px 0"><button type="button" data-st="${it.state === 'raw' ? 'raw' : 'cooked'}" class="on">${it.state === 'raw' ? 'نيئ (قبل الطبخ)' : 'مطبوخ'}</button><button type="button" data-sw>${it.state === 'raw' ? 'تحويل إلى مطبوخ' : 'تحويل إلى نيئ'}</button></div><div class="small muted">يُستعمل جدول غذائي مختلف للنيئ والمطبوخ — اختر ما وزنته فعلاً.</div>` : '');
           const sw = $('[data-sw]', api.el); if (sw) sw.onclick = () => { const o = App.items().find(x => x.id === it.pair); if (o) { it = o; draw(); upd(); } };
           const q = [];
           q.push(`<button type="button" class="chip" data-g="${Math.round(it.portion)}">حصة ${fmt(it.portion)} غ</button>`);
@@ -1761,7 +1844,7 @@ window.App = (function () {
     Store.MEALS.forEach(m => {
       const list = (day.meals && day.meals[m]) || [], ms = Core.sumEntries(list);
       h += `<div class="card" data-meal="${m}"><div class="meal-h"><h3 style="margin:0">${UI.mealName[m]} <span class="small muted num">${list.length ? fmt(ms.kcal) + ' سعرة' : ''}</span></h3><div class="row"><button class="btn sm primary" data-add>+ إضافة</button></div></div>`;
-      h += list.length ? list.map(e => `<div class="item" data-e="${e.id}"><div class="grow"><div class="t">${esc(e.name)} ${e.est ? '<span class="badge b-warn">تقديري</span>' : ''}</div><div class="s"><span class="num">${fmt(e.grams)}</span> غ · ${fmt(e.n.kcal)} سعرة · ب ${f1(e.n.p)} · ك ${f1(e.n.c)} · د ${f1(e.n.f)}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="icon-btn" data-ed aria-label="تعديل الكمية">✏️</button><button class="icon-btn" data-rm aria-label="حذف">🗑️</button></div>`).join('') : '<div class="empty small">لم تُسجَّل أطعمة بعد.</div>';
+      h += list.length ? list.map(e => `<div class="item" data-e="${e.id}"><div class="grow"><div class="t">${UI.nm(e.name)} ${e.est ? '<span class="badge b-warn">تقديري</span>' : ''}</div><div class="s"><span class="num">${fmt(e.grams)}</span> غ · ${fmt(e.n.kcal)} سعرة · ب ${f1(e.n.p)} · ك ${f1(e.n.c)} · د ${f1(e.n.f)}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="icon-btn" data-ed aria-label="تعديل الكمية">✏️</button><button class="icon-btn" data-rm aria-label="حذف">🗑️</button></div>`).join('') : '<div class="empty small">لم تُسجَّل أطعمة بعد.</div>';
       h += `<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-tsave ${list.length ? '' : 'disabled'}>💾 احفظ كوجبة متكررة</button><button class="btn sm ghost" data-tuse ${s.templates.length ? '' : 'disabled'}>📋 وجبة محفوظة</button></div></div>`;
     });
     h += `<div class="card"><div class="row sp"><h3 style="margin:0">💧 الماء</h3><b class="num">${fmt(day.water || 0)} مل</b></div><div class="row" style="margin-top:8px"><button class="btn sm" data-w="250">+250</button><button class="btn sm" data-w="500">+500</button><button class="btn sm ghost" data-w="-250">−250</button></div><div class="field" style="margin-top:12px"><label>ملاحظات اليوم</label><textarea id="d-note" placeholder="جوع، طاقة، نوم، أعراض…">${esc(day.note || '')}</textarea></div></div></div>`;
@@ -1777,10 +1860,10 @@ window.App = (function () {
       $$('[data-e]', card).forEach(el => {
         const e = Store.day(curDate).meals[m].find(x => x.id === el.dataset.e);
         $('[data-rm]', el).onclick = () => { const a = Store.day(curDate).meals[m]; a.splice(a.findIndex(x => x.id === e.id), 1); Store.save(); meals(v); };
-        $('[data-ed]', el).onclick = () => UI.modal({ title: 'تعديل الكمية', body: `<p>${esc(e.name)}</p><div class="field"><label>الكمية (غرام)</label><input type="number" class="big-input" id="eg" value="${Math.round(e.grams)}"></div>`, actions: [{ label: 'إلغاء', cls: 'ghost' }, { label: 'حفظ', cls: 'primary', onClick: api => { const g = Core.num($('#eg', api.el).value); if (!(g > 0) || !e.grams) { UI.toast('كمية غير صالحة', 'bad'); return false; } const k = g / e.grams; Object.keys(e.n).forEach(x => e.n[x] *= k); e.grams = g; Store.save(); meals(v); } }] });
+        $('[data-ed]', el).onclick = () => UI.modal({ title: 'تعديل الكمية', body: `<p>${UI.nm(e.name)}</p><div class="field"><label>الكمية (غرام)</label><input type="number" class="big-input" id="eg" value="${Math.round(e.grams)}"></div>`, actions: [{ label: 'إلغاء', cls: 'ghost' }, { label: 'حفظ', cls: 'primary', onClick: api => { const g = Core.num($('#eg', api.el).value); if (!(g > 0) || !e.grams) { UI.toast('كمية غير صالحة', 'bad'); return false; } const k = g / e.grams; Object.keys(e.n).forEach(x => e.n[x] *= k); e.grams = g; Store.save(); meals(v); } }] });
       });
       $('[data-tsave]', card).onclick = () => { const name = prompt('اسم الوجبة المتكررة:', UI.mealName[m]); if (!name) return; const list = Store.day(curDate).meals[m]; s.templates.push({ id: Core.uid(), name, entries: list.map(e => ({ kind: e.kind, refId: e.refId, name: e.name, grams: e.grams, n: e.n, src: e.src, est: e.est })) }); Store.save(); UI.toast('تم الحفظ', 'ok'); meals(v); };
-      $('[data-tuse]', card).onclick = () => UI.modal({ title: 'وجباتي المحفوظة', body: s.templates.map(t => `<div class="item" data-t="${t.id}"><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">${t.entries.length} أصناف · ${fmt(t.entries.reduce((a, e) => a + e.n.kcal, 0))} سعرة</div></div><button class="btn sm primary" data-use>إضافة</button><button class="icon-btn" data-del>🗑️</button></div>`).join(''), onMount(api) { $$('[data-t]', api.el).forEach(el => { const t = s.templates.find(x => x.id === el.dataset.t); $('[data-use]', el).onclick = () => { const items = App.items(); t.entries.forEach(e => { const it = items.find(x => x.id === e.refId); Store.day(curDate).meals[m].push(it ? App.makeEntry(it, e.grams) : Object.assign({}, e, { id: Core.uid(), t: Date.now() })); }); Store.save(); api.close(); meals(v); }; $('[data-del]', el).onclick = () => { s.templates = s.templates.filter(x => x.id !== t.id); Store.save(); api.close(); meals(v); }; }); } });
+      $('[data-tuse]', card).onclick = () => UI.modal({ title: 'وجباتي المحفوظة', body: s.templates.map(t => `<div class="item" data-t="${t.id}"><div class="grow"><div class="t">${UI.nm(t.name)}</div><div class="s">${t.entries.length} أصناف · ${fmt(t.entries.reduce((a, e) => a + e.n.kcal, 0))} سعرة</div></div><button class="btn sm primary" data-use>إضافة</button><button class="icon-btn" data-del>🗑️</button></div>`).join(''), onMount(api) { $$('[data-t]', api.el).forEach(el => { const t = s.templates.find(x => x.id === el.dataset.t); $('[data-use]', el).onclick = () => { const items = App.items(); t.entries.forEach(e => { const it = items.find(x => x.id === e.refId); Store.day(curDate).meals[m].push(it ? App.makeEntry(it, e.grams) : Object.assign({}, e, { id: Core.uid(), t: Date.now() })); }); Store.save(); api.close(); meals(v); }; $('[data-del]', el).onclick = () => { s.templates = s.templates.filter(x => x.id !== t.id); Store.save(); api.close(); meals(v); }; }); } });
     });
   }
 
@@ -1791,7 +1874,7 @@ window.App = (function () {
     const fb = App.foodsById(), list = Store.s.recipes;
     v.innerHTML = `<div class="page"><div class="page-head"><h2>🍲 الوصفات المنزلية</h2><a class="btn primary" href="#/recipes/new">+ وصفة جديدة</a></div>
     <p class="muted small">أضف وجباتك المنزلية بمكوناتها وأوزانها، ويحسب التطبيق نصيبك من الطبخة بحسب الوزن الذي تأكله على الميزان.</p>
-    <div class="card" style="padding:4px 14px">${list.length ? list.map(r => { const t = Core.recipeTotals(r, fb); return `<div class="item" data-id="${r.id}"><div class="thumb">🍲</div><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">الحصة ≈ ${fmt(t.servingGrams)} غ · ${fmt(t.perServing.kcal)} سعرة · ب ${f1(t.perServing.p)} · ك ${f1(t.perServing.c)} · د ${f1(t.perServing.f)}${t.weightKnown ? '' : ' · ⚠ وزن الطبخة غير مُدخل'}</div></div><button class="btn sm primary" data-log>سجّل</button><a class="icon-btn" href="#/recipes/${r.id}" style="text-decoration:none" aria-label="تعديل">✏️</a></div>`; }).join('') : '<div class="empty">لا توجد وصفات بعد. أنشئ أول وصفة (مثل: رز مع فاصوليا).</div>'}</div></div>`;
+    <div class="card" style="padding:4px 14px">${list.length ? list.map(r => { const t = Core.recipeTotals(r, fb); return `<div class="item" data-id="${r.id}"><div class="thumb">🍲</div><div class="grow"><div class="t">${UI.nm(r.name)}</div><div class="s">الحصة ≈ ${fmt(t.servingGrams)} غ · ${fmt(t.perServing.kcal)} سعرة · ب ${f1(t.perServing.p)} · ك ${f1(t.perServing.c)} · د ${f1(t.perServing.f)}${t.weightKnown ? '' : ' · ⚠ وزن الطبخة غير مُدخل'}</div></div><button class="btn sm primary" data-log>سجّل</button><a class="icon-btn" href="#/recipes/${r.id}" style="text-decoration:none" aria-label="تعديل">✏️</a></div>`; }).join('') : '<div class="empty">لا توجد وصفات بعد. أنشئ أول وصفة (مثل: رز مع فاصوليا).</div>'}</div></div>`;
     $$('[data-id]', v).forEach(el => { $('[data-log]', el).onclick = () => { const r = list.find(x => x.id === el.dataset.id); const it = App.items().find(x => x.id === r.id); addEntryDialog(App.today(), 'lunch', it, () => UI.toast('تم تسجيل الوصفة', 'ok')); }; });
   }
   function recipeEditor(v, id) {
@@ -1862,7 +1945,7 @@ window.App = (function () {
       const box = $('#s-out', v);
       if (!out.length) { box.innerHTML = `<div class="alert warn">لم أجد تركيبة مناسبة. ${sg.stock ? 'حدّد المزيد من الأطعمة «🏠 متوفر» في مكتبتك (بروتين + كربوهيدرات + خضار) أو ألغِ «من الموجود فقط».' : 'جرّب تخفيف قيود الوقت أو الميزانية.'}</div>`; return; }
       box.innerHTML = `<p class="muted small">الهدف لهذه الوجبة ≈ ${fmt(tk)} سعرة و ${fmt(tp)} غ بروتين.${rem <= 0 ? ' (تجاوزت هدف اليوم، فاقترحت كمية خفيفة.)' : ''}</p>` + out.map((c, i) => `<div class="card"><h3>الاقتراح ${i + 1} <span class="badge">⏱ ≈ ${fmt(c.prep)} د</span></h3>
-        ${c.items.map(it => `<div class="item"><div class="grow"><div class="t">${esc(it.food.name)}</div></div><b class="num">${it.food.unitG > 0 ? f1(it.grams / it.food.unitG) + ' ' + esc(it.food.unitName || 'وحدة') + ' ≈ ' : ''}${fmt(it.grams)} غ</b></div>`).join('')}
+        ${c.items.map(it => `<div class="item"><div class="grow"><div class="t">${UI.nm(it.food.name)}</div></div><b class="num">${it.food.unitG > 0 ? f1(it.grams / it.food.unitG) + ' ' + esc(it.food.unitName || 'وحدة') + ' ≈ ' : ''}${fmt(it.grams)} غ</b></div>`).join('')}
         <div class="grid g4" style="margin-top:10px"><div class="stat"><b>${fmt(c.tot.kcal)}</b><span>سعرة</span></div><div class="stat"><b>${f1(c.tot.p)}</b><span>بروتين</span></div><div class="stat"><b>${f1(c.tot.c)}</b><span>كربوهيدرات</span></div><div class="stat"><b>${f1(c.tot.f)}</b><span>دهون</span></div></div>
         <p class="small muted">ألياف ${f1(c.tot.fiber)} غ. الأوزان للأطعمة بحالتها المذكورة في المكتبة (مطبوخ/نيئ).</p><button class="btn primary" data-i="${i}">سجّلها في ${UI.mealName[sg.meal]}</button></div>`).join('');
       $$('[data-i]', box).forEach(b => b.onclick = () => { const c = out[+b.dataset.i]; const items = App.items(); c.items.forEach(it => { const item = items.find(x => x.id === it.food.id); if (item) Store.day(today).meals[sg.meal].push(App.makeEntry(item, it.grams)); }); Store.save(); UI.toast('تم التسجيل', 'ok'); App.go('meals'); curDate = today; });
@@ -1873,8 +1956,10 @@ window.App = (function () {
   App.register('recipes', { render: recipes });
   App.register('suggest', { render: suggest });
 })();
+
 </script>
-<script>/* pages-track.js — الوزن والقياسات + التقارير */
+<script>
+/* pages-track.js — الوزن والقياسات + التقارير */
 (function () {
   const { esc, fmt, f1, $, $$ } = UI;
 
@@ -1948,8 +2033,10 @@ window.App = (function () {
   App.register('track', { render: track });
   App.register('reports', { render: reports });
 })();
+
 </script>
-<script>/* pages-misc.js — التنبيهات الصحية + الإعدادات والنسخ الاحتياطي */
+<script>
+/* pages-misc.js — التنبيهات الصحية + الإعدادات والنسخ الاحتياطي */
 (function () {
   const { esc, fmt, $, $$ } = UI;
 
@@ -1989,12 +2076,18 @@ window.App = (function () {
   App.register('alerts', { render: alerts });
   App.register('settings', { render: settings });
 })();
+
 </script>
-<script>App.init();
+<script>
+/* اتجاه تلقائي لحقول الكتابة: العربي يمين والإنجليزي يسار بلا تداخل */
+(function () { const fix = r => { (r.querySelectorAll ? r.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=number]):not([type=date]),textarea') : []).forEach(i => { if (!i.hasAttribute('dir')) i.setAttribute('dir', 'auto'); }); };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && (fix(n), n.matches && n.matches('input,textarea') && !n.hasAttribute('dir') && n.setAttribute('dir', 'auto'))))).observe(document.documentElement, { childList: true, subtree: true }); })();
+App.init();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+
 </script>
 </body>
 </html>
